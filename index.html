@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Iron Log</title>
+<meta name="description" content="Gym workout tracker: routines, set logging, rest timer, PRs and history.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0e15" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Iron Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,sans-serif;overscroll-behavior-y:none}
+img{max-width:100%} [hidden]{display:none!important}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: single 560px column, thumb-zone controls docked at the bottom (nav, rest timer, primary action). Plate colours: 20kg blue = accent, 15kg yellow = PR. */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --surface-2:#e2e7ef; --fg:#0c1320; --muted:#4c586b; --line:#cdd5e1;
+  --accent:#1a56d6; --accent-fg:#ffffff; --pr:#f2c200; --pr-fg:#231a00; --done:#11834a; --done-soft:#d9f2e4; --danger:#c42b2b; --warn:#8f6200;
+  --font-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --nav-h:68px; --radius:14px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0a0e15; --surface:#141a24; --surface-2:#1d2532; --fg:#f2f5fa; --muted:#9ba7b9; --line:#2a3443;
+  --accent:#4f8cff; --accent-fg:#03112d; --pr:#ffd23f; --pr-fg:#231a00; --done:#2fc27f; --done-soft:#123323; --danger:#ff6262; --warn:#ffd23f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0a0e15; --surface:#141a24; --surface-2:#1d2532; --fg:#f2f5fa; --muted:#9ba7b9; --line:#2a3443;
+  --accent:#4f8cff; --accent-fg:#03112d; --pr:#ffd23f; --pr-fg:#231a00; --done:#2fc27f; --done-soft:#123323; --danger:#ff6262; --warn:#ffd23f; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 110px)}
+h1,h2,h3{font-family:var(--font-display);font-weight:700;letter-spacing:.01em;text-wrap:balance;margin:0;line-height:1.1}
+h1{font-size:34px} h2{font-size:26px} h3{font-size:22px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.num{font-family:var(--font-display);font-variant-numeric:tabular-nums}
+
+/* Buttons */
+.btn{min-height:52px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:var(--surface);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.sm{min-height:44px;padding:0 14px;font-size:15px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--accent)}
+.btn.block{width:100%}
+.btn.big{min-height:64px;font-size:19px;border-radius:16px}
+.btn.armed{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn:active{transform:scale(.98)}
+
+/* Header */
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+
+/* Chips */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px;scrollbar-width:none}
+.chip{flex:none;min-height:48px;padding:0 18px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font-weight:600}
+.chip.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.ex-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tgt{font-family:var(--font-display);font-size:18px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.last{font-size:14px;color:var(--muted);margin:4px 0 0}
+.last b{color:var(--fg);font-weight:600}
+
+/* Set rows */
+.sets{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.set-head,.set{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 64px;gap:8px;align-items:center}
+.set-head{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center}
+.sn{font-family:var(--font-display);font-size:22px;font-weight:700;text-align:center;color:var(--muted)}
+.set input{width:100%;height:56px;border-radius:12px;border:2px solid var(--line);background:var(--bg);text-align:center;font-family:var(--font-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
+.set input::placeholder{color:var(--muted);opacity:.55}
+.set input:focus{border-color:var(--accent);outline:none}
+.chk{height:56px;border-radius:12px;border:2px solid var(--line);background:var(--surface-2);display:grid;place-items:center;color:var(--muted)}
+.chk svg{width:30px;height:30px}
+.set.done input{background:var(--done-soft);border-color:transparent}
+.set.done .chk{background:var(--done);border-color:var(--done);color:#fff}
+.set.done .sn{color:var(--done)}
+.badge{display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-body);font-size:11px;font-weight:800;letter-spacing:.04em;padding:3px 6px;border-radius:6px;background:var(--pr);color:var(--pr-fg);line-height:1.1}
+.ex-foot{display:flex;gap:8px;margin-top:12px}
+.ex-foot .btn{flex:1;white-space:nowrap}
+.end-actions{margin-top:20px}
+
+/* Workout header */
+.live{display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.clock{font-family:var(--font-display);font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.clock.low{color:var(--warn)} .clock.over{color:var(--danger)}
+.timeup{background:color-mix(in srgb,var(--danger) 14%,var(--surface));border:2px solid var(--danger);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px;font-weight:600}
+.est-over{color:var(--warn);font-weight:600}
+.progress-line{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin:4px 0 16px}
+.progress-line i{display:block;height:100%;background:var(--done);transition:width .3s}
+
+/* Dock: primary action in thumb reach */
+.dock{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 12px);margin-top:16px;z-index:5}
+.dock.with-rest{bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 132px)}
+
+/* Rest timer sheet */
+#rest{position:fixed;left:0;right:0;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));z-index:20;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:8px}
+.rest-in{max-width:560px;margin:0 auto;background:var(--fg);color:var(--bg);border-radius:18px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.rest-label{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rest-time{font-family:var(--font-display);font-size:52px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.rest-btns{display:flex;gap:6px;grid-row:1 / span 2;grid-column:2}
+.rest-btns button{min-width:56px;height:56px;border-radius:12px;border:0;background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg);font-weight:700;font-size:16px}
+.rest-btns button.skip{background:var(--accent);color:var(--accent-fg)}
+.rest-bar{grid-column:1 / -1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--bg) 20%,transparent);overflow:hidden}
+.rest-bar i{display:block;height:100%;background:var(--accent);transition:width .25s linear}
+.rest-in.ending .rest-time{color:var(--pr)}
+.rest-in.go{background:var(--done);color:#fff}
+.rest-in.go .rest-btns button{color:#fff}
+body.flash::after{content:"";position:fixed;inset:0;background:var(--done);opacity:.35;pointer-events:none;z-index:30;animation:fl .9s ease-out forwards}
+@keyframes fl{to{opacity:0}}
+
+/* Bottom nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs-in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:var(--nav-h)}
+.tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:600;color:var(--muted);position:relative}
+.tab svg{width:26px;height:26px}
+.tab.on{color:var(--accent)}
+.tab .live-dot{position:absolute;top:10px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--danger);border:2px solid var(--surface)}
+
+/* Forms */
+.field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
+.field input,.field textarea,.input{width:100%;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:10px 14px;font-size:17px;font-weight:500;color:var(--fg)}
+.field input:focus,.input:focus,.field textarea:focus{border-color:var(--accent);outline:none}
+textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;font-size:12px!important;min-height:140px;resize:vertical}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mini{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.stepper{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;border:2px solid var(--line);border-radius:12px;background:var(--bg);height:52px;overflow:hidden}
+.stepper button{height:100%;border:0;background:var(--surface-2);font-size:22px;font-weight:700}
+.stepper span{text-align:center;font-family:var(--font-display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.reps{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px}
+.reps input{height:52px;min-width:0;width:100%;text-align:center;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-family:var(--font-display);font-size:22px;font-weight:700;padding:0}
+.icon-btn{width:44px;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-weight:700}
+.icon-btn:disabled{opacity:.35}
+
+/* Segmented + toggles */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface-2);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:46px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:0}
+.sw{width:56px;height:34px;border-radius:999px;border:0;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw[aria-checked="true"]::after{transform:translateX(22px)}
+
+/* History */
+details.sess{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+details.sess summary{list-style:none;padding:14px 16px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 12px}
+details.sess summary::-webkit-details-marker{display:none}
+.sess-body{padding:0 16px 16px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.sess-ex{display:flex;flex-direction:column;gap:6px}
+.sess-ex .name{font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--surface-2);font-family:var(--font-display);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.pill.is-pr{background:color-mix(in srgb,var(--pr) 30%,var(--surface))}
+.stats{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.stats b{font-family:var(--font-display);font-size:20px;color:var(--fg);font-weight:700}
+.rec{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rec:last-child{border-bottom:0}
+.rec .v{font-family:var(--font-display);font-size:22px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.rec .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right}
+.empty{text-align:center;padding:36px 16px;color:var(--muted)}
+.empty h2{color:var(--fg);margin-bottom:6px}
+
+/* Routines list */
+.rt-names{font-size:14px;color:var(--muted);margin:6px 0 12px}
+.tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:6px;background:var(--accent);color:var(--accent-fg)}
+
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);z-index:40;background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.warn{background:color-mix(in srgb,var(--danger) 15%,var(--surface));border:1px solid var(--danger);color:var(--fg);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+
+<main class="wrap" id="view"></main>
+
+<div id="rest" hidden>
+  <div class="rest-in" id="rest-in">
+    <div class="rest-label" id="rest-label">Rest</div>
+    <div class="rest-btns">
+      <button data-act="rest-adj" data-d="-15" aria-label="Remove 15 seconds">−15</button>
+      <button data-act="rest-adj" data-d="15" aria-label="Add 15 seconds">+15</button>
+      <button class="skip" data-act="rest-skip">Skip</button>
+    </div>
+    <div class="rest-time" id="rest-time">0:00</div>
+    <div class="rest-bar"><i id="rest-bar"></i></div>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="tabs-in" id="tabs"></div>
+</nav>
+<div id="toast" hidden role="status"></div>
+<datalist id="exnames"></datalist>
+
+<script>
+(() => {
+"use strict";
+const KEY = "ironlog.v1";
+const LB = 2.20462262;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm = s => String(s || "").trim().toLowerCase();
+
+/* ---------- Sample data ---------- */
+const ex = (name, sets, repMin, repMax, rest) => ({ id: uid(), name, sets, repMin, repMax, rest });
+/* Cardio: sets = rounds, repMin/repMax = target minutes per round */
+const cx = (name, rounds, minLo, minHi, rest) => ({ ...ex(name, rounds, minLo, minHi, rest), kind: "cardio" });
+function sampleRoutines() {
+  return [
+    { id: uid(), name: "Push", exercises: [
+      ex("Bench Press", 4, 6, 8, 150), ex("Overhead Press", 3, 8, 10, 120), ex("Incline Dumbbell Press", 3, 8, 12, 90),
+      ex("Lateral Raise", 3, 12, 15, 60), ex("Triceps Pushdown", 3, 10, 12, 60) ] },
+    { id: uid(), name: "Pull", exercises: [
+      ex("Deadlift", 3, 5, 5, 180), ex("Pull-up", 4, 6, 10, 120), ex("Barbell Row", 3, 8, 10, 120),
+      ex("Face Pull", 3, 12, 15, 60), ex("Dumbbell Curl", 3, 10, 12, 60) ] },
+    { id: uid(), name: "Legs", exercises: [
+      ex("Back Squat", 3, 5, 8, 180), ex("Romanian Deadlift", 3, 8, 10, 120), ex("Leg Press", 3, 10, 12, 120),
+      ex("Leg Curl", 3, 10, 12, 75), ex("Standing Calf Raise", 3, 12, 15, 60) ] },
+    { id: uid(), name: "Cardio", exercises: [
+      cx("Rowing Machine", 1, 8, 8, 60), cx("Treadmill Intervals", 5, 2, 2, 45),
+      cx("Bike Sprints", 4, 1, 1, 45), cx("Incline Walk", 1, 7, 7, 0) ] },
+  ];
+}
+const DEFAULT_SETTINGS = { unit: "kg", sound: true, vibrate: true, autoRest: true, defaultRest: 90, timeLimit: 40 };
+function freshState() {
+  const routines = sampleRoutines();
+  return { version: 2, settings: { ...DEFAULT_SETTINGS }, routines, activeRoutineId: routines[0].id, history: [], active: null };
+}
+function normalize(o) {
+  if (!o || typeof o !== "object" || !Array.isArray(o.routines)) throw new Error("This file has no routines list.");
+  const s = {
+    version: 2,
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings || {}) },
+    routines: o.routines.filter(r => r && typeof r === "object").map(r => ({
+      id: r.id || uid(), name: String(r.name || "Untitled"),
+      exercises: (Array.isArray(r.exercises) ? r.exercises : []).map(e => ({
+        id: e.id || uid(), name: String(e.name || "Exercise"), kind: e.kind === "cardio" ? "cardio" : "strength",
+        sets: clampInt(e.sets, 1, 20, 3), repMin: clampInt(e.repMin, 1, 100, 8), repMax: clampInt(e.repMax, 1, 100, 12),
+        rest: clampInt(e.rest, 0, 900, 90) })) })),
+    history: Array.isArray(o.history) ? o.history.filter(h => h && Array.isArray(h.exercises)) : [],
+    active: o.active && Array.isArray(o.active.exercises) ? o.active : null,
+    activeRoutineId: o.activeRoutineId,
+  };
+  if ((o.version || 1) < 2) migrateV2(s);
+  if (!s.routines.some(r => r.id === s.activeRoutineId)) s.activeRoutineId = s.routines[0]?.id || null;
+  return s;
+}
+/* v2: Full Body day becomes Cardio; untouched sample Legs day is trimmed to fit 40 minutes */
+function migrateV2(s) {
+  const fresh = sampleRoutines(), cardio = fresh.find(r => r.name === "Cardio");
+  const fb = s.routines.findIndex(r => norm(r.name) === "full body");
+  if (fb >= 0) { cardio.id = s.routines[fb].id; s.routines[fb] = cardio; }
+  else if (!s.routines.some(r => norm(r.name) === "cardio")) s.routines.push(cardio);
+  const sig = r => r.exercises.map(e => `${e.name}/${e.sets}/${e.repMin}/${e.repMax}/${e.rest}`).join("|");
+  const legs = s.routines.find(r => norm(r.name) === "legs");
+  if (legs && sig(legs) === "Back Squat/4/5/8/180|Romanian Deadlift/3/8/10/120|Leg Press/3/10/12/120|Leg Curl/3/10/12/75|Standing Calf Raise/4/12/15/60")
+    legs.exercises = fresh.find(r => r.name === "Legs").exercises;
+}
+function clampInt(v, lo, hi, d) { v = parseInt(v, 10); return isNaN(v) ? d : Math.min(hi, Math.max(lo, v)); }
+
+let storageOK = true;
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) return normalize(JSON.parse(raw)); }
+  catch (e) { storageOK = false; }
+  return freshState();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOK = true; }
+  catch (e) { storageOK = false; }
+}
+
+let S = load();
+const ui = { tab: "workout", edit: null, histView: "sessions", openSession: null, exportText: "" };
+
+/* ---------- Units & formatting ---------- */
+const unit = () => S.settings.unit;
+const toDisp = kg => unit() === "kg" ? kg : kg * LB;
+const fromDisp = v => unit() === "kg" ? v : v / LB;
+const fmtN = n => { const r = Math.round(n * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+const fmtW = kg => kg == null || kg === "" ? "" : fmtN(toDisp(kg));
+const fmtRest = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
+const fmtClock = ms => { const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`; };
+const fmtDate = ts => new Date(ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const fmtTime = ts => new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const repRange = e => e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}–${e.repMax}`;
+const e1rm = (w, r) => w > 0 && r > 0 ? (r === 1 ? w : w * (1 + r / 30)) : 0;
+const KM_MI = 1.609344;
+const dUnit = () => unit() === "kg" ? "km" : "mi";
+const toDispD = km => unit() === "kg" ? km : km / KM_MI;
+const fromDispD = v => unit() === "kg" ? v : v * KM_MI;
+const isCardio = e => !!e && e.kind === "cardio";
+const tgtTxt = e => `${e.sets} × ${repRange(e)}${isCardio(e) ? " min" : ""}`;
+const setTxt = s => s.m != null ? `${fmtN(s.m)} min${s.d > 0 ? ` · ${fmtN(toDispD(s.d))} ${dUnit()}` : ""}` : (s.w > 0 ? `${fmtW(s.w)} × ${s.r}` : `BW × ${s.r}`);
+/* Rough length: 45s per strength set (or the target minutes for cardio) + rest between sets + 1 min to change station */
+function estMin(r) {
+  let sec = 0;
+  r.exercises.forEach(e => { const work = isCardio(e) ? (Number(e.repMin) + Number(e.repMax)) / 2 * 60 : 45;
+    sec += e.sets * work + Math.max(0, e.sets - 1) * e.rest + 60; });
+  return Math.round(sec / 60);
+}
+function estTxt(r) { const m = estMin(r), lim = S.settings.timeLimit;
+  return lim && m > lim ? `<span class="est-over">≈ ${m} min, over your ${lim} min limit</span>` : `≈ ${m} min${lim ? ` of ${lim}` : ""}`; }
+
+/* ---------- History lookups ---------- */
+function lastFor(name) {
+  const n = norm(name);
+  for (const h of S.history) { const e = h.exercises.find(x => norm(x.name) === n); if (e && e.sets.length) return { sets: e.sets, date: h.end }; }
+  return null;
+}
+function bestFor(name) {
+  const n = norm(name); let maxW = 0, maxE = 0, maxR = 0, maxD = 0, any = false;
+  for (const h of S.history) for (const e of h.exercises) if (norm(e.name) === n) for (const s of e.sets) {
+    any = true; maxD = Math.max(maxD, s.d || 0); maxW = Math.max(maxW, s.w || 0); maxE = Math.max(maxE, e1rm(s.w, s.r)); if (!(s.w > 0)) maxR = Math.max(maxR, s.r || 0);
+  }
+  return { any, maxW, maxE, maxR, maxD };
+}
+/* PR rule: only once an exercise has history. Heavier weight = "PR"; same/lower weight but better estimated 1RM (Epley) = "e1RM";
+   bodyweight sets with more reps than ever = "Reps". Earlier sets in the same session raise the bar for later ones. */
+function computePRs(a) {
+  const out = {};
+  a.exercises.forEach((e, ei) => {
+    const b = bestFor(e.name); if (!b.any) return;
+    if (isCardio(e)) { let maxD = b.maxD;   /* cardio: longest distance in one round */
+      e.sets.forEach((s, si) => { if (!s.done || !(s.d > 0)) return; if (s.d > maxD + 1e-9) out[`${ei}-${si}`] = "Dist"; maxD = Math.max(maxD, s.d); });
+      return; }
+    let { maxW, maxE, maxR } = b;
+    e.sets.forEach((s, si) => {
+      if (!s.done || !(s.r > 0)) return;
+      const w = s.w || 0, est = e1rm(w, s.r);
+      if (w > 0 && w > maxW + 1e-9) out[`${ei}-${si}`] = "PR";
+      else if (w > 0 && est > maxE + 1e-9) out[`${ei}-${si}`] = "e1RM";
+      else if (w === 0 && s.r > maxR) out[`${ei}-${si}`] = "Reps";
+      if (w > 0) { maxW = Math.max(maxW, w); maxE = Math.max(maxE, est); } else maxR = Math.max(maxR, s.r);
+    });
+  });
+  return out;
+}
+const routineById = id => S.routines.find(r => r.id === id);
+
+/* ---------- Audio, vibration, wake lock ---------- */
+let ac = null;
+function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
+function beep(freq, dur, delay = 0, vol = .28) {
+  if (!S.settings.sound || !ac) return;
+  try { const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+    o.type = "square"; o.frequency.value = freq; g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .03); } catch (e) {}
+}
+function buzz(p) { if (S.settings.vibrate && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
+let wakeLock = null;
+async function setWake(on) {
+  try { if (on && "wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => wakeLock = null); }
+        else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) { wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.active) setWake(true); tick(); });
+
+/* ---------- Toast ---------- */
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+
+/* ---------- Icons ---------- */
+const I = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  workout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
+  routines: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  prefs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+};
+
+/* ---------- Render ---------- */
+function render() {
+  $("#tabs").innerHTML = [["workout", "Workout"], ["routines", "Routines"], ["history", "History"], ["prefs", "Settings"]]
+    .map(([k, l]) => `<button class="tab ${ui.tab === k ? "on" : ""}" data-act="tab" data-tab="${k}" aria-current="${ui.tab === k ? "page" : "false"}">${I[k]}${l}${k === "workout" && S.active ? '<span class="live-dot"></span>' : ""}</button>`).join("");
+  const v = $("#view");
+  const warn = storageOK ? "" : `<div class="warn">This browser is blocking storage, so data will be lost on refresh. Use Settings → Export to keep a copy.</div>`;
+  v.innerHTML = warn + (ui.tab === "workout" ? viewWorkout() : ui.tab === "routines" ? (ui.edit ? viewEditor() : viewRoutines()) : ui.tab === "history" ? viewHistory() : viewPrefs());
+  $("#exnames").innerHTML = [...new Set([...S.routines.flatMap(r => r.exercises.map(e => e.name)), ...S.history.flatMap(h => h.exercises.map(e => e.name))])]
+    .sort().map(n => `<option value="${esc(n)}">`).join("");
+  tick();
+}
+
+function viewWorkout() {
+  if (S.active) return viewActive();
+  if (!S.routines.length) return `<div class="empty"><h2>No routines yet</h2><p>Build your first routine to start logging.</p><button class="btn primary" data-act="new-routine">Create a routine</button></div>`;
+  const r = routineById(S.activeRoutineId) || S.routines[0];
+  const totalSets = r.exercises.reduce((a, e) => a + e.sets, 0);
+  return `
+  <div class="top"><div><div class="eyebrow">${fmtDate(Date.now())}</div><h1>Pick a routine</h1></div></div>
+  <div class="chips" role="tablist">${S.routines.map(x => `<button class="chip ${x.id === r.id ? "on" : ""}" role="tab" aria-selected="${x.id === r.id}" data-act="pick" data-id="${x.id}">${esc(x.name)}</button>`).join("")}</div>
+  <div class="card stack">
+    <div class="spread"><div><h2>${esc(r.name)}</h2><div class="muted" style="font-size:14px">${r.exercises.length} exercises · ${totalSets} sets · ${estTxt(r)}</div></div>
+      <button class="btn sm" data-act="edit-routine" data-id="${r.id}">Edit</button></div>
+    ${r.exercises.map(e => { const l = lastFor(e.name);
+      return `<div style="border-top:1px solid var(--line);padding-top:12px">
+        <div class="ex-head"><h3 style="font-size:20px">${esc(e.name)}</h3><span class="tgt">${tgtTxt(e)} · ${fmtRest(e.rest)}</span></div>
+        <p class="last">${l ? `Last ${fmtDate(l.date)}: <b class="num">${l.sets.map(setTxt).join(" · ")}</b>${isCardio(e) ? "" : " " + unit()}` : "No history yet"}</p></div>`; }).join("")}
+  </div>
+  <div class="dock"><button class="btn primary big block" data-act="start" data-id="${r.id}">Start ${esc(r.name)}</button></div>`;
+}
+
+function viewActive() {
+  const a = S.active, prs = computePRs(a);
+  const total = a.exercises.reduce((n, e) => n + e.sets.length, 0), done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+  return `
+  <div class="top">
+    <div><div class="live"><span class="dot"></span><span class="eyebrow">In progress · ${done}/${total} sets</span></div><h1>${esc(a.routineName)}</h1></div>
+    <div style="text-align:right"><div class="clock" id="elapsed">0:00</div><div class="eyebrow" id="elapsed-sub"></div></div>
+  </div>
+  <div class="timeup" id="timeup" hidden><span>Time's up. Finish this set and wrap up.</span><button class="btn sm primary" data-act="finish">Finish</button></div>
+  <div class="progress-line"><i style="width:${total ? done / total * 100 : 0}%"></i></div>
+  <div class="stack">
+  ${a.exercises.map((e, ei) => {
+    const l = lastFor(e.name);
+    return `<section class="card" aria-label="${esc(e.name)}">
+      <div class="ex-head"><h3>${esc(e.name)}</h3><span class="tgt">${e.sets.length} × ${repRange(e)}${isCardio(e) ? " min" : ""} · ${fmtRest(e.rest)}</span></div>
+      <p class="last">${l ? `Last: <b class="num">${l.sets.map(setTxt).join(" · ")}</b>` : "First time logging this one"}</p>
+      <div class="sets">
+        <div class="set-head">${isCardio(e) ? `<span>Rnd</span><span>${dUnit()}</span><span>Min</span>` : `<span>Set</span><span>${unit()}</span><span>Reps</span>`}<span>Done</span></div>
+        ${e.sets.map((s, si) => {
+          const c = isCardio(e), fA = c ? "d" : "w", fB = c ? "m" : "r";
+          const fmtA = v => v > 0 ? (c ? fmtN(toDispD(v)) : fmtW(v)) : "";
+          const prev = l && (l.sets[si] || l.sets[l.sets.length - 1]);
+          const before = si > 0 ? e.sets[si - 1] : null;
+          const phW = fmtA(prev?.[fA]) || fmtA(before?.[fA]), phR = prev?.[fB] ?? before?.[fB] ?? e.repMax;
+          const pr = prs[`${ei}-${si}`];
+          return `<div class="set ${s.done ? "done" : ""}">
+            <span class="sn">${pr ? `<span class="badge">${pr}</span>` : si + 1}</span>
+            <input class="w" data-f="${fA}" inputmode="decimal" enterkeyhint="next" aria-label="${c ? `Round ${si + 1} distance in ${dUnit()}` : `Set ${si + 1} weight in ${unit()}`}" id="w-${ei}-${si}" data-ei="${ei}" data-si="${si}" value="${s[fA] == null ? "" : (c ? fmtN(toDispD(s[fA])) : fmtW(s[fA]))}" placeholder="${phW || "—"}" data-ph="${phW}">
+            <input class="r" data-f="${fB}" inputmode="${c ? "decimal" : "numeric"}" enterkeyhint="done" aria-label="${c ? `Round ${si + 1} minutes` : `Set ${si + 1} reps`}" id="r-${ei}-${si}" data-ei="${ei}" data-si="${si}" value="${s[fB] ?? ""}" placeholder="${phR}" data-ph="${phR}">
+            <button class="chk" data-act="check" data-ei="${ei}" data-si="${si}" aria-pressed="${s.done}" aria-label="Mark set ${si + 1} done">${I.check}</button>
+          </div>`; }).join("")}
+      </div>
+      <div class="ex-foot">
+        <button class="btn sm" data-act="add-set" data-ei="${ei}">+ Set</button>
+        <button class="btn sm" data-act="del-set" data-ei="${ei}" ${e.sets.length <= 1 ? "disabled" : ""}>− Set</button>
+        <button class="btn sm" data-act="rest-now" data-ei="${ei}" aria-label="Start ${fmtRest(e.rest)} rest">⏱ ${fmtRest(e.rest)}</button>
+      </div>
+    </section>`; }).join("")}
+  </div>
+  <div class="end-actions" id="dock">
+    <div class="row" style="flex-wrap:nowrap">
+      <button class="btn big danger" data-act="discard" data-confirm="Discard?" style="flex:0 0 auto">Discard</button>
+      <button class="btn primary big" data-act="finish" style="flex:1">Finish workout</button>
+    </div>
+  </div>
+  <p class="muted" style="font-size:13px;margin-top:12px">Cardio rows log distance (optional) and minutes. Grey numbers are last session's values. Tap ✓ to log them as-is, or type new ones first.</p>`;
+}
+
+function viewRoutines() {
+  return `
+  <div class="top"><div><div class="eyebrow">${S.routines.length} saved</div><h1>Routines</h1></div>
+    <button class="btn primary sm" data-act="new-routine">+ New</button></div>
+  <div class="stack">
+  ${S.routines.map(r => `<div class="card">
+    <div class="spread"><h2>${esc(r.name)}</h2>${r.id === S.activeRoutineId ? '<span class="tag">Selected</span>' : ""}</div>
+    <div class="rt-names">${r.exercises.length ? r.exercises.map(e => `${esc(e.name)} <span class="num">${e.sets}×${repRange(e)}${isCardio(e) ? " min" : ""}</span>`).join(" · ") : "No exercises"}<br>${estTxt(r)}</div>
+    <div class="row">
+      <button class="btn sm primary" data-act="use-routine" data-id="${r.id}">Use</button>
+      <button class="btn sm" data-act="edit-routine" data-id="${r.id}">Edit</button>
+      <button class="btn sm" data-act="dup-routine" data-id="${r.id}">Duplicate</button>
+      <button class="btn sm danger" data-act="del-routine" data-id="${r.id}" data-confirm="Delete?">Delete</button>
+    </div></div>`).join("") || `<div class="empty"><h2>No routines</h2><p>Tap New to build one, or reset to the samples in Settings.</p></div>`}
+  </div>`;
+}
+
+function viewEditor() {
+  const r = ui.edit;
+  return `
+  <div class="top" style="align-items:center">
+    <button class="btn sm" data-act="ed-cancel">Cancel</button>
+    <h2>${r.isNew ? "New routine" : "Edit routine"}</h2>
+    <button class="btn sm primary" data-act="ed-save">Save</button>
+  </div>
+  <div class="stack">
+    <label class="field">Routine name<input id="ed-name" data-ed="name" value="${esc(r.name)}" placeholder="e.g. Upper A" autocomplete="off"></label>
+    <p class="muted" style="font-size:14px;margin:0">Estimated length ${estTxt(r)}</p>
+    ${r.exercises.map((e, i) => `<div class="card stack">
+      <div class="row" style="flex-wrap:nowrap">
+        <input class="input" id="ed-ex-${e.id}" data-ed="ex-name" data-i="${i}" list="exnames" value="${esc(e.name)}" placeholder="Exercise name" autocomplete="off" style="flex:1;min-width:0">
+        <button class="icon-btn" data-act="ed-move" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button>
+        <button class="icon-btn" data-act="ed-move" data-i="${i}" data-d="1" ${i === r.exercises.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button>
+      </div>
+      <div class="seg"><button class="${isCardio(e) ? "" : "on"}" data-act="ed-kind" data-i="${i}" data-k="strength">Strength</button><button class="${isCardio(e) ? "on" : ""}" data-act="ed-kind" data-i="${i}" data-k="cardio">Cardio</button></div>
+      <div class="grid3">
+        <div><div class="mini">${isCardio(e) ? "Rounds" : "Sets"}</div><div class="stepper"><button data-act="ed-step" data-i="${i}" data-f="sets" data-d="-1" aria-label="Fewer sets">−</button><span>${e.sets}</span><button data-act="ed-step" data-i="${i}" data-f="sets" data-d="1" aria-label="More sets">+</button></div></div>
+        <div><div class="mini">${isCardio(e) ? "Minutes" : "Reps"}</div><div class="reps"><input id="ed-min-${e.id}" inputmode="numeric" data-ed="repMin" data-i="${i}" value="${e.repMin}" aria-label="Min reps"><span class="muted">–</span><input id="ed-max-${e.id}" inputmode="numeric" data-ed="repMax" data-i="${i}" value="${e.repMax}" aria-label="Max reps"></div></div>
+        <div><div class="mini">Rest</div><div class="stepper"><button data-act="ed-step" data-i="${i}" data-f="rest" data-d="-15" aria-label="Less rest">−</button><span>${fmtRest(e.rest)}</span><button data-act="ed-step" data-i="${i}" data-f="rest" data-d="15" aria-label="More rest">+</button></div></div>
+      </div>
+      <button class="btn sm danger" data-act="ed-del" data-i="${i}" data-confirm="Remove?">Remove exercise</button>
+    </div>`).join("")}
+    <button class="btn block big" data-act="ed-add">+ Add exercise</button>
+  </div>`;
+}
+
+function viewHistory() {
+  const seg = `<div class="seg" style="margin-bottom:16px"><button class="${ui.histView === "sessions" ? "on" : ""}" data-act="hist-view" data-v="sessions">Sessions</button><button class="${ui.histView === "records" ? "on" : ""}" data-act="hist-view" data-v="records">Records</button></div>`;
+  const head = `<div class="top"><div><div class="eyebrow">${S.history.length} workout${S.history.length === 1 ? "" : "s"} logged</div><h1>History</h1></div></div>`;
+  if (!S.history.length) return head + `<div class="empty"><h2>Nothing logged yet</h2><p>Finish a workout and it shows up here, with PRs marked in yellow.</p><button class="btn primary" data-act="tab" data-tab="workout">Go to workout</button></div>`;
+  if (ui.histView === "records") return head + seg + viewRecords();
+  return head + seg + `<div class="stack">${S.history.map(h => {
+    const sets = h.exercises.reduce((n, e) => n + e.sets.length, 0);
+    const vol = h.exercises.reduce((n, e) => n + e.sets.reduce((m, s) => m + (s.w || 0) * s.r, 0), 0);
+    const cmin = h.exercises.reduce((n, e) => n + e.sets.reduce((m, s) => m + (s.m || 0), 0), 0);
+    const prN = h.exercises.reduce((n, e) => n + e.sets.filter(s => s.pr).length, 0);
+    return `<details class="sess" ${ui.openSession === h.id ? "open" : ""}>
+      <summary><div><div class="eyebrow">${fmtDate(h.end)} · ${fmtTime(h.start)}</div><h3>${esc(h.routineName)}</h3></div>
+        <div style="text-align:right">${prN ? `<span class="badge">${prN} PR${prN > 1 ? "s" : ""}</span>` : ""}</div>
+        <div class="stats" style="grid-column:1/-1;margin-top:6px"><span><b>${Math.round((h.end - h.start) / 60000)}</b> min</span><span><b>${sets}</b> sets</span>${vol > 0 ? `<span><b>${fmtN(toDisp(vol))}</b> ${unit()} volume</span>` : ""}${cmin > 0 ? `<span><b>${fmtN(cmin)}</b> cardio min</span>` : ""}</div>
+      </summary>
+      <div class="sess-body">
+        ${h.exercises.map(e => `<div class="sess-ex"><span class="name">${esc(e.name)}</span><div class="pills">${e.sets.map(s => `<span class="pill ${s.pr ? "is-pr" : ""}">${setTxt(s)}${s.pr ? ` <span class="badge">${s.pr}</span>` : ""}</span>`).join("")}</div></div>`).join("")}
+        <button class="btn sm danger" data-act="del-session" data-id="${h.id}" data-confirm="Delete for good?" style="align-self:flex-start">Delete session</button>
+      </div></details>`; }).join("")}</div>`;
+}
+
+function viewRecords() {
+  const map = new Map();
+  [...S.history].reverse().forEach(h => h.exercises.forEach(e => {
+    const k = norm(e.name); const rec = map.get(k) || { name: e.name, bestW: null, bestE: 0, count: 0, last: 0, cardio: false, bestD: 0, mins: 0 };
+    rec.count++; rec.last = h.end; rec.name = e.name;
+    if (e.kind === "cardio" || e.sets.some(s => s.m != null)) { rec.cardio = true; e.sets.forEach(s => { rec.bestD = Math.max(rec.bestD, s.d || 0); rec.mins += s.m || 0; }); map.set(k, rec); return; }
+    e.sets.forEach(s => { if (!rec.bestW || (s.w || 0) > (rec.bestW.w || 0) || ((s.w || 0) === (rec.bestW.w || 0) && s.r > rec.bestW.r)) rec.bestW = { ...s, date: h.end };
+      rec.bestE = Math.max(rec.bestE, e1rm(s.w, s.r)); });
+    map.set(k, rec);
+  }));
+  const recs = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="card">${recs.map(r => `<div class="rec">
+    <div style="min-width:0"><div style="font-weight:600">${esc(r.name)}</div><div class="muted" style="font-size:13px">${r.count}× · last ${fmtDate(r.last)}</div></div>
+    ${r.cardio ? `<div><div class="v">${r.bestD ? fmtN(toDispD(r.bestD)) + " " + dUnit() : "—"}</div><div class="k">Best round</div></div>
+    <div><div class="v">${fmtN(r.mins)}</div><div class="k">Total min</div></div>` : `<div><div class="v">${setTxt(r.bestW)}</div><div class="k">Best set</div></div>
+    <div><div class="v">${r.bestE ? fmtN(toDisp(r.bestE)) : "—"}</div><div class="k">Est. 1RM</div></div>`}
+  </div>`).join("")}</div>
+  <p class="muted" style="font-size:13px">Weights in ${unit()}. Estimated 1RM uses the Epley formula: weight × (1 + reps ÷ 30).</p>`;
+}
+
+function viewPrefs() {
+  const st = S.settings;
+  const sw = (k, label, hint) => `<div class="toggle"><div><div style="font-weight:600">${label}</div><div class="muted" style="font-size:13px">${hint}</div></div><button class="sw" role="switch" aria-checked="${!!st[k]}" aria-label="${label}" data-act="toggle" data-k="${k}"></button></div>`;
+  return `
+  <div class="top"><div><div class="eyebrow">Saved on this device</div><h1>Settings</h1></div></div>
+  <div class="stack">
+    <div class="card stack">
+      <div class="mini">Weight unit</div>
+      <div class="seg"><button class="${st.unit === "kg" ? "on" : ""}" data-act="unit" data-u="kg">kg</button><button class="${st.unit === "lb" ? "on" : ""}" data-act="unit" data-u="lb">lb</button></div>
+      <div class="mini" style="margin-top:4px">Workout time limit</div>
+      <div class="stepper" style="max-width:220px"><button data-act="limit" data-d="-5" aria-label="Shorter limit">−</button><span>${st.timeLimit ? st.timeLimit + " min" : "Off"}</span><button data-act="limit" data-d="5" aria-label="Longer limit">+</button></div>
+      <div class="muted" style="font-size:13px;margin-top:-4px">Counts down during a workout. Warns at 5 minutes left and alerts when time is up.</div>
+      <div class="mini" style="margin-top:4px">Default rest for new exercises</div>
+      <div class="stepper" style="max-width:220px"><button data-act="def-rest" data-d="-15" aria-label="Less">−</button><span>${fmtRest(st.defaultRest)}</span><button data-act="def-rest" data-d="15" aria-label="More">+</button></div>
+    </div>
+    <div class="card">
+      ${sw("autoRest", "Auto-start rest timer", "Starts the exercise's rest when you tick a set")}
+      ${sw("sound", "Sound cues", "Beeps at 3-2-1 and when rest ends")}
+      ${sw("vibrate", "Vibration", "Buzzes when rest ends, on phones that allow it")}
+      <div class="toggle"><span class="muted" style="font-size:14px">Check your volume before you lift</span><button class="btn sm" data-act="test-sound">Test sound</button></div>
+    </div>
+    <div class="card stack">
+      <div><h3>Backup</h3><p class="muted" style="font-size:14px;margin:4px 0 0">Export copies everything (routines, history, settings) as JSON. Paste it into a note or file to keep it safe.</p></div>
+      <button class="btn primary" data-act="export">Export JSON</button>
+      ${ui.exportText ? `<textarea id="export-box" class="input" readonly>${esc(ui.exportText)}</textarea><button class="btn" data-act="copy-export">Copy to clipboard</button><button class="btn" data-act="download-export">Save as file</button>` : ""}
+      <div class="mini" style="margin-top:8px">Import</div>
+      <input type="file" id="import-file" accept="application/json,.json,.txt" class="input" style="padding:12px">
+      <textarea id="import-box" class="input" placeholder="…or paste exported JSON here"></textarea>
+      <button class="btn" data-act="import" data-confirm="Replace all data?">Import and replace</button>
+    </div>
+    <div class="card stack">
+      <h3>Start over</h3>
+      <p class="muted" style="font-size:14px;margin:0">Deletes all history and restores the four sample routines.</p>
+      <button class="btn danger" data-act="reset" data-confirm="Erase everything?">Reset to samples</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- Rest timer ---------- */
+let restT = null; // {end,total,label,last}
+let goT = null;
+function startRest(sec, label) {
+  if (sec <= 0) return;
+  restT = { end: Date.now() + sec * 1000, total: sec, label, last: null };
+  if (S.active) { S.active.rest = { end: restT.end, total: sec, label }; save(); }
+  clearTimeout(goT); $("#rest-in").classList.remove("go");
+  tick();
+}
+function stopRest() {
+  restT = null; if (S.active) { delete S.active.rest; save(); }
+  $("#rest").hidden = true; const d = $("#dock"); if (d) d.classList.remove("with-rest");
+}
+function restDone() {
+  restT = null; if (S.active) { delete S.active.rest; save(); }
+  beep(988, .18); beep(1319, .45, .22);
+  buzz([250, 120, 250]);
+  document.body.classList.remove("flash"); void document.body.offsetWidth; document.body.classList.add("flash");
+  const ri = $("#rest-in"); ri.classList.remove("ending"); ri.classList.add("go");
+  $("#rest-time").textContent = "Go!"; $("#rest-label").textContent = "Rest over · next set"; $("#rest-bar").style.width = "0%";
+  goT = setTimeout(() => { ri.classList.remove("go"); if (!restT) { $("#rest").hidden = true; const d = $("#dock"); if (d) d.classList.remove("with-rest"); } }, 3000);
+}
+/* Time limit: one warning at 5 min left, one alert at zero. The workout is never ended for you, so no sets are lost. */
+function checkLimit() {
+  const a = S.active, lim = S.settings.timeLimit; if (!a || !lim) return;
+  const left = lim * 60000 - (Date.now() - a.start), al = a.alerts || (a.alerts = {});
+  if (left <= 0 && !al.end) { al.end = al.warn = true; save();
+    beep(1319, .3); beep(988, .3, .35); beep(660, .55, .7); buzz([400, 150, 400]);
+    document.body.classList.remove("flash"); void document.body.offsetWidth; document.body.classList.add("flash");
+    toast(`${lim} minutes are up. Wrap up and tap Finish.`); }
+  else if (left <= 300000 && left > 0 && !al.warn) { al.warn = true; save(); beep(660, .2); beep(660, .2, .3); buzz([150]); toast("5 minutes left. Start wrapping up."); }
+}
+function tick() {
+  checkLimit();
+  const el = $("#elapsed");
+  if (el && S.active) {
+    const ms = Date.now() - S.active.start, lim = (S.settings.timeLimit || 0) * 60000, sub = $("#elapsed-sub"), tu = $("#timeup");
+    if (!lim) { el.textContent = fmtClock(ms); sub.textContent = "elapsed"; el.className = "clock"; tu.hidden = true; }
+    else { const left = lim - ms;
+      el.textContent = left >= 0 ? fmtClock(left) : "+" + fmtClock(-left);
+      sub.textContent = left >= 0 ? `left of ${S.settings.timeLimit} min` : "over time";
+      el.className = "clock" + (left < 0 ? " over" : left < 300000 ? " low" : "");
+      tu.hidden = left > 0; }
+  }
+  if (!restT) return;
+  const ms = restT.end - Date.now(), s = Math.ceil(ms / 1000);
+  if (ms <= 0) { restDone(); return; }
+  $("#rest").hidden = false; const d = $("#dock"); if (d) d.classList.add("with-rest");
+  $("#rest-time").textContent = fmtClock(s * 1000);
+  $("#rest-label").textContent = "Rest · " + restT.label;
+  $("#rest-bar").style.width = Math.max(0, Math.min(100, ms / (restT.total * 1000) * 100)) + "%";
+  $("#rest-in").classList.toggle("ending", s <= 3);
+  if (s <= 3 && restT.last !== s) { restT.last = s; beep(880, .1); }
+}
+setInterval(tick, 250);
+
+/* ---------- Actions ---------- */
+function startWorkout(id) {
+  const r = routineById(id); if (!r) return;
+  S.active = { routineId: r.id, routineName: r.name, start: Date.now(), exercises: r.exercises.map(e => ({
+    name: e.name, kind: e.kind || "strength", repMin: e.repMin, repMax: e.repMax, rest: e.rest,
+    sets: Array.from({ length: e.sets }, () => isCardio(e) ? { d: null, m: null, done: false } : { w: null, r: null, done: false }) })) };
+  save(); setWake(true); window.scrollTo(0, 0); render();
+}
+function finishWorkout() {
+  const a = S.active, prs = computePRs(a);
+  const exercises = a.exercises.map((e, ei) => { const c = isCardio(e);
+    return { name: e.name, kind: c ? "cardio" : "strength", sets: e.sets.map((s, si) => ({ s, si })).filter(({ s }) => s.done && (c ? s.m > 0 : s.r > 0))
+      .map(({ s, si }) => ({ ...(c ? { d: s.d || 0, m: s.m } : { w: s.w || 0, r: s.r }), ...(prs[`${ei}-${si}`] ? { pr: prs[`${ei}-${si}`] } : {}) })) }; }).filter(e => e.sets.length);
+  if (!exercises.length) { toast("Tick at least one set, or use Discard"); return; }
+  const sess = { id: uid(), routineId: a.routineId, routineName: a.routineName, start: a.start, end: Date.now(), exercises };
+  S.history.unshift(sess); S.active = null; stopRest(); setWake(false); save();
+  const n = Object.keys(prs).length;
+  ui.tab = "history"; ui.histView = "sessions"; ui.openSession = sess.id; window.scrollTo(0, 0); render();
+  toast(n ? `Workout saved · ${n} new PR${n > 1 ? "s" : ""}` : "Workout saved");
+}
+function editRoutine(r) {
+  ui.edit = r ? { ...JSON.parse(JSON.stringify(r)), isNew: false } : { id: uid(), name: "", exercises: [ex("", 3, 8, 12, S.settings.defaultRest)], isNew: true };
+  ui.tab = "routines"; window.scrollTo(0, 0); render();
+}
+function saveEdit() {
+  const r = ui.edit; r.name = r.name.trim();
+  if (!r.name) { toast("Give the routine a name"); $("#ed-name")?.focus(); return; }
+  r.exercises = r.exercises.filter(e => e.name.trim()).map(e => {
+    let a = clampInt(e.repMin, 1, 100, 8), b = clampInt(e.repMax, 1, 100, a); if (a > b) [a, b] = [b, a];
+    return { ...e, name: e.name.trim(), repMin: a, repMax: b };
+  });
+  if (!r.exercises.length) { toast("Add at least one exercise with a name"); return; }
+  const { isNew, ...clean } = r;
+  if (isNew) { S.routines.push(clean); S.activeRoutineId = clean.id; }
+  else S.routines = S.routines.map(x => x.id === clean.id ? clean : x);
+  ui.edit = null; save(); render(); toast(isNew ? "Routine created" : "Routine saved");
+}
+
+function arm(btn) {
+  if (btn.classList.contains("armed")) return true;
+  const orig = btn.innerHTML; btn.classList.add("armed"); btn.textContent = btn.dataset.confirm;
+  setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.innerHTML = orig; } }, 3000);
+  return false;
+}
+
+document.addEventListener("click", e => {
+  unlockAudio();
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  if (b.dataset.confirm && !arm(b)) return;
+  const d = b.dataset, act = d.act, a = S.active;
+  switch (act) {
+    case "tab": ui.tab = d.tab; if (d.tab !== "routines") ui.edit = null; window.scrollTo(0, 0); render(); break;
+    case "pick": S.activeRoutineId = d.id; save(); render(); break;
+    case "start": startWorkout(d.id); break;
+    case "check": {
+      const exr = a.exercises[+d.ei], s = exr.sets[+d.si], row = b.closest(".set");
+      if (!s.done) {
+        const wIn = row.querySelector(".w"), rIn = row.querySelector(".r"), fA = wIn.dataset.f, fB = rIn.dataset.f;
+        if (s[fA] == null && wIn.dataset.ph) s[fA] = (fA === "d" ? fromDispD : fromDisp)(parseFloat(wIn.dataset.ph));
+        if (s[fB] == null) s[fB] = parseFloat(rIn.dataset.ph) || null;
+        if (!s[fB]) { toast(fB === "m" ? "Enter minutes first" : "Enter reps first"); rIn.focus(); return; }
+        s.done = true; buzz(30);
+        const remaining = a.exercises.some(x => x.sets.some(y => !y.done));
+        if (S.settings.autoRest && remaining) startRest(exr.rest, exr.name);
+      } else s.done = false;
+      save(); render(); break;
+    }
+    case "add-set": { const x = a.exercises[+d.ei], sets = x.sets; sets.push(isCardio(x) ? { d: null, m: null, done: false } : { w: sets.at(-1)?.w ?? null, r: null, done: false }); save(); render(); break; }
+    case "del-set": { const sets = a.exercises[+d.ei].sets; if (sets.length > 1) sets.pop(); save(); render(); break; }
+    case "rest-now": { const x = a.exercises[+d.ei]; startRest(x.rest, x.name); break; }
+    case "rest-adj": if (restT) { restT.end += +d.d * 1000; restT.total = Math.max(restT.total + +d.d, 1); restT.last = null;
+      if (S.active) { S.active.rest = { end: restT.end, total: restT.total, label: restT.label }; save(); } tick(); } break;
+    case "rest-skip": stopRest(); break;
+    case "finish": finishWorkout(); break;
+    case "discard": S.active = null; stopRest(); setWake(false); save(); render(); toast("Workout discarded"); break;
+    case "new-routine": editRoutine(null); break;
+    case "edit-routine": editRoutine(routineById(d.id)); break;
+    case "use-routine": S.activeRoutineId = d.id; ui.tab = "workout"; save(); render(); break;
+    case "dup-routine": { const r = JSON.parse(JSON.stringify(routineById(d.id))); r.id = uid(); r.name += " (copy)"; r.exercises.forEach(x => x.id = uid());
+      S.routines.splice(S.routines.findIndex(x => x.id === d.id) + 1, 0, r); save(); render(); toast("Routine duplicated"); break; }
+    case "del-routine": S.routines = S.routines.filter(r => r.id !== d.id); if (S.activeRoutineId === d.id) S.activeRoutineId = S.routines[0]?.id || null; save(); render(); toast("Routine deleted"); break;
+    case "ed-cancel": ui.edit = null; render(); break;
+    case "ed-save": saveEdit(); break;
+    case "ed-add": ui.edit.exercises.push(ex("", 3, 8, 12, S.settings.defaultRest)); render(); setTimeout(() => $(`#ed-ex-${ui.edit.exercises.at(-1).id}`)?.focus(), 0); break;
+    case "ed-del": ui.edit.exercises.splice(+d.i, 1); render(); break;
+    case "ed-move": { const xs = ui.edit.exercises, i = +d.i, j = i + +d.d; [xs[i], xs[j]] = [xs[j], xs[i]]; render(); break; }
+    case "ed-step": { const x = ui.edit.exercises[+d.i];
+      if (d.f === "sets") x.sets = Math.min(20, Math.max(1, x.sets + +d.d)); else x.rest = Math.min(900, Math.max(0, x.rest + +d.d)); render(); break; }
+    case "ed-kind": ui.edit.exercises[+d.i].kind = d.k; render(); break;
+    case "limit": S.settings.timeLimit = Math.min(180, Math.max(0, (S.settings.timeLimit || 0) + +d.d)); save(); render(); break;
+    case "hist-view": ui.histView = d.v; render(); break;
+    case "del-session": S.history = S.history.filter(h => h.id !== d.id); save(); render(); toast("Session deleted"); break;
+    case "unit": S.settings.unit = d.u; save(); render(); break;
+    case "def-rest": S.settings.defaultRest = Math.min(900, Math.max(0, S.settings.defaultRest + +d.d)); save(); render(); break;
+    case "toggle": S.settings[d.k] = !S.settings[d.k]; save(); render(); break;
+    case "test-sound": { const was = S.settings.sound; S.settings.sound = true; beep(880, .1); beep(880, .1, .25); beep(1319, .4, .5); S.settings.sound = was; buzz([200, 100, 200]); break; }
+    case "export": ui.exportText = JSON.stringify({ ...S, exportedAt: new Date().toISOString() }, null, 2); render(); setTimeout(() => $("#export-box")?.select(), 0); break;
+    case "copy-export": {
+      const box = $("#export-box");
+      navigator.clipboard?.writeText(ui.exportText).then(() => toast("Copied. Paste it somewhere safe."), () => { box.select(); toast("Text selected. Copy it from your keyboard menu."); })
+        ?? (box.select(), toast("Text selected. Copy it from your keyboard menu."));
+      break; }
+    case "download-export": {
+      const blob = new Blob([ui.exportText], { type: "application/json" }), u = URL.createObjectURL(blob), l = document.createElement("a");
+      l.href = u; l.download = `iron-log-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(l); l.click(); l.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 1000); break; }
+    case "import": {
+      const txt = $("#import-box").value.trim(); if (!txt) { toast("Choose a file or paste JSON first"); return; }
+      try { const next = normalize(JSON.parse(txt)); S = next; stopRest(); ui.exportText = ""; save(); render(); toast(`Imported ${S.routines.length} routines, ${S.history.length} sessions`); }
+      catch (err) { toast("Import failed: " + (err instanceof SyntaxError ? "that isn't valid JSON." : err.message)); }
+      break; }
+    case "reset": S = freshState(); stopRest(); setWake(false); ui.exportText = ""; ui.edit = null; save(); render(); toast("Reset to sample routines"); break;
+  }
+});
+
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.matches(".set input") && S.active) {
+    const s = S.active.exercises[+t.dataset.ei].sets[+t.dataset.si];
+    const f = t.dataset.f, v = parseFloat(t.value.replace(",", "."));
+    s[f] = isNaN(v) ? null : f === "w" ? fromDisp(v) : f === "d" ? fromDispD(v) : f === "r" ? Math.round(v) : v;
+    save(); return;
+  }
+  if (t.dataset.ed && ui.edit) {
+    const f = t.dataset.ed;
+    if (f === "name") ui.edit.name = t.value;
+    else if (f === "ex-name") ui.edit.exercises[+t.dataset.i].name = t.value;
+    else ui.edit.exercises[+t.dataset.i][f] = t.value;
+  }
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".set input")) e.target.blur(); });
+document.addEventListener("change", e => {
+  if (e.target.id === "import-file" && e.target.files[0]) {
+    const fr = new FileReader(); fr.onload = () => { $("#import-box").value = fr.result; toast("File loaded. Tap Import to apply."); }; fr.readAsText(e.target.files[0]);
+  }
+});
+document.addEventListener("toggle", e => { if (e.target.matches("details.sess") && e.target.open) ui.openSession = null; }, true);
+
+/* ---------- Boot ---------- */
+if (S.active?.rest && S.active.rest.end > Date.now()) restT = { ...S.active.rest, last: null };
+if (S.active) setWake(true);
+render();
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>
