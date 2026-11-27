@@ -69,6 +69,8 @@ h1{font-size:34px} h2{font-size:26px} h3{font-size:22px}
 /* Chips */
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px;scrollbar-width:none}
 .chip{flex:none;min-height:48px;padding:0 18px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font-weight:600}
+.chip.add{border-style:dashed;border-color:var(--accent);color:var(--accent)}
+.chip.sm-chip{min-height:44px;padding:0 14px;font-size:15px}
 .chip.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
 
 /* Cards */
@@ -411,7 +413,7 @@ function viewWorkout() {
   const totalSets = r.exercises.reduce((a, e) => a + e.sets, 0);
   return `
   <div class="top"><div><div class="eyebrow">${fmtDate(Date.now())}</div><h1>Pick a routine</h1></div></div>
-  <div class="chips" role="tablist">${S.routines.map(x => `<button class="chip ${x.id === r.id ? "on" : ""}" role="tab" aria-selected="${x.id === r.id}" data-act="pick" data-id="${x.id}">${esc(x.name)}</button>`).join("")}</div>
+  <div class="chips" role="tablist">${S.routines.map(x => `<button class="chip ${x.id === r.id ? "on" : ""}" role="tab" aria-selected="${x.id === r.id}" data-act="pick" data-id="${x.id}">${esc(x.name)}</button>`).join("")}<button class="chip add" data-act="new-routine">+ New routine</button></div>
   <div class="card stack">
     <div class="spread"><div><h2>${esc(r.name)}</h2><div class="muted" style="font-size:14px">${r.exercises.length} exercises · ${totalSets} sets · ${estTxt(r)}</div></div>
       <button class="btn sm" data-act="edit-routine" data-id="${r.id}">Edit</button></div>
@@ -474,7 +476,7 @@ function viewActive() {
 function viewRoutines() {
   return `
   <div class="top"><div><div class="eyebrow">${S.routines.length} saved</div><h1>Routines</h1></div>
-    <button class="btn primary sm" data-act="new-routine">+ New</button></div>
+    <button class="btn primary sm" data-act="new-routine">+ New routine</button></div>
   <div class="stack">
   ${S.routines.map(r => `<div class="card">
     <div class="spread"><h2>${esc(r.name)}</h2>${r.id === S.activeRoutineId ? '<span class="tag">Selected</span>' : ""}</div>
@@ -484,7 +486,8 @@ function viewRoutines() {
       <button class="btn sm" data-act="edit-routine" data-id="${r.id}">Edit</button>
       <button class="btn sm" data-act="dup-routine" data-id="${r.id}">Duplicate</button>
       <button class="btn sm danger" data-act="del-routine" data-id="${r.id}" data-confirm="Delete?">Delete</button>
-    </div></div>`).join("") || `<div class="empty"><h2>No routines</h2><p>Tap New to build one, or reset to the samples in Settings.</p></div>`}
+    </div></div>`).join("") || `<div class="empty"><h2>No routines</h2><p>Build your first one below, or reset to the samples in Settings.</p></div>`}
+    <button class="btn big block" data-act="new-routine" style="border-style:dashed;color:var(--accent);border-color:var(--accent)">+ Create a new routine</button>
   </div>`;
 }
 
@@ -514,7 +517,25 @@ function viewEditor() {
       <button class="btn sm danger" data-act="ed-del" data-i="${i}" data-confirm="Remove?">Remove exercise</button>
     </div>`).join("")}
     <button class="btn block big" data-act="ed-add">+ Add exercise</button>
+    ${(() => { const have = new Set(r.exercises.map(e => norm(e.name))), sug = knownExercises().filter(x => !have.has(norm(x.name)));
+      return sug.length ? `<div class="card stack"><div><div class="mini">Quick add</div><div class="muted" style="font-size:13px">Tap to add with its usual sets, reps and rest. You can change them above.</div></div>
+        <div class="pills">${sug.map(x => `<button class="chip sm-chip" data-act="ed-quick" data-name="${esc(x.name)}">+ ${esc(x.name)}</button>`).join("")}</div></div>` : ""; })()}
   </div>`;
+}
+
+/* Quick-add list: exercises already in your routines (with your settings), then a few common extras. Add your own to LIBRARY. */
+const LIBRARY = [
+  ["Front Squat", 3, 6, 8, 150], ["Hip Thrust", 3, 8, 12, 90], ["Walking Lunge", 3, 10, 12, 75], ["Lat Pulldown", 3, 8, 12, 90],
+  ["Seated Cable Row", 3, 8, 12, 90], ["Chest Dip", 3, 8, 12, 90], ["Cable Fly", 3, 12, 15, 60], ["Arnold Press", 3, 8, 12, 90],
+  ["Hammer Curl", 3, 10, 12, 60], ["Skull Crusher", 3, 10, 12, 60], ["Kettlebell Swing", 3, 15, 20, 60],
+].map(([name, sets, repMin, repMax, rest]) => ({ name, sets, repMin, repMax, rest, kind: "strength" }))
+ .concat([["Stair Climber", 1, 10, 10, 0], ["Elliptical", 1, 10, 15, 0], ["Jump Rope", 5, 1, 1, 30]]
+ .map(([name, sets, repMin, repMax, rest]) => ({ name, sets, repMin, repMax, rest, kind: "cardio" })));
+function knownExercises() {
+  const seen = new Map();
+  S.routines.forEach(r => r.exercises.forEach(e => { if (e.name && !seen.has(norm(e.name))) seen.set(norm(e.name), e); }));
+  LIBRARY.forEach(e => { if (!seen.has(norm(e.name))) seen.set(norm(e.name), e); });
+  return [...seen.values()];
 }
 
 function viewHistory() {
@@ -688,7 +709,7 @@ function saveEdit() {
   const { isNew, ...clean } = r;
   if (isNew) { S.routines.push(clean); S.activeRoutineId = clean.id; }
   else S.routines = S.routines.map(x => x.id === clean.id ? clean : x);
-  ui.edit = null; save(); render(); toast(isNew ? "Routine created" : "Routine saved");
+  ui.edit = null; if (isNew) { ui.tab = "workout"; window.scrollTo(0, 0); } save(); render(); toast(isNew ? `${clean.name} created and ready to start` : "Routine saved");
 }
 
 function arm(btn) {
@@ -741,6 +762,11 @@ document.addEventListener("click", e => {
     case "ed-move": { const xs = ui.edit.exercises, i = +d.i, j = i + +d.d; [xs[i], xs[j]] = [xs[j], xs[i]]; render(); break; }
     case "ed-step": { const x = ui.edit.exercises[+d.i];
       if (d.f === "sets") x.sets = Math.min(20, Math.max(1, x.sets + +d.d)); else x.rest = Math.min(900, Math.max(0, x.rest + +d.d)); render(); break; }
+    case "ed-quick": {
+      const t = knownExercises().find(x => x.name === d.name); if (!t) break;
+      const xs = ui.edit.exercises, item = { id: uid(), name: t.name, sets: t.sets, repMin: t.repMin, repMax: t.repMax, rest: t.rest, kind: t.kind || "strength" };
+      if (xs.length === 1 && !xs[0].name.trim()) xs[0] = item; else xs.push(item);
+      render(); toast(`Added ${t.name}`); break; }
     case "ed-kind": ui.edit.exercises[+d.i].kind = d.k; render(); break;
     case "limit": S.settings.timeLimit = Math.min(180, Math.max(0, (S.settings.timeLimit || 0) + +d.d)); save(); render(); break;
     case "hist-view": ui.histView = d.v; render(); break;

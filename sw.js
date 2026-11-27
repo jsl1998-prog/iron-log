@@ -1,5 +1,5 @@
 /* Iron Log offline support. Bump VERSION whenever you change index.html so phones pick up the update. */
-const VERSION = "iron-log-v2";
+const VERSION = "iron-log-v3";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
