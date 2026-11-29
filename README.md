@@ -1,7 +1,5 @@
 # Iron Log
 
-> Also in this repo: **[Meal Match](meal-planner/)**, a swipe-together meal planner for couples.
-
 Gym workout tracker that installs to your phone's home screen and works offline.
 
 ## Put it online (pick one, all free)
